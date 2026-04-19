@@ -1,0 +1,49 @@
+name: AI Review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '**/*.ts'
+      - '**/*.tsx'
+
+permissions:
+  pull-requests: write
+  contents: read
+
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # needed for any-sentinel to walk AST
+          
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 9.5.0
+          
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: PR Review Bot
+        uses: ./packages/pr-review-bot
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+      - name: Any Sentinel
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          pnpm exec any-sentinel ./packages --format markdown --report report.md
+          
+      - name: Comment Any Sentinel Report
+        uses: thollander/actions-comment-pull-request@v2
+        if: always()
+        with:
+          filePath: report.md

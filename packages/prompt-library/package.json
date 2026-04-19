@@ -1,0 +1,22 @@
+{
+  "name": "@tawanda/prompt-library",
+  "version": "1.0.0",
+  "description": "Typed, versioned prompt library for frontend engineering.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "eval": "tsx src/bin/eval.ts"
+  },
+  "dependencies": {
+    "zod": "^3.23.8",
+    "@anthropic-ai/sdk": "^0.32.1",
+    "commander": "^12.0.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.2"
+  }
+}

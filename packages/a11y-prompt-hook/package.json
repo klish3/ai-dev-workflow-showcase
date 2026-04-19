@@ -1,0 +1,17 @@
+{
+  "name": "@tawanda/a11y-prompt-hook",
+  "version": "1.0.0",
+  "bin": {
+    "a11y-hook": "./dist/bin/a11y-hook.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tawanda/prompt-library": "workspace:*",
+    "commander": "^12.0.0"
+  }
+}

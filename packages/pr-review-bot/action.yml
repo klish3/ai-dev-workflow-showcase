@@ -1,0 +1,12 @@
+name: 'AI PR Review Bot'
+description: 'Reviews PRs against docs/house-style.md'
+inputs:
+  github-token:
+    description: 'GitHub token'
+    required: true
+  anthropic-api-key:
+    description: 'Anthropic API key'
+    required: true
+runs:
+  using: 'node20'
+  main: 'dist/index.js'
