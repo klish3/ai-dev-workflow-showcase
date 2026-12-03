@@ -1,12 +1,18 @@
-name: 'AI PR Review Bot'
-description: 'Reviews PRs against docs/house-style.md'
+name: 'House Style Review'
+description: 'Reviews the lines a pull request adds against docs/house-style.md from the base branch and posts one summary comment.'
 inputs:
   github-token:
-    description: 'GitHub token'
+    description: 'Token used to read the diff and post the comment. Needs contents: read and pull-requests: write.'
     required: true
   anthropic-api-key:
-    description: 'Anthropic API key'
-    required: true
+    description: 'Anthropic API key. When empty (as on pull requests from forks) the review is skipped.'
+    required: false
+    default: ''
+outputs:
+  status:
+    description: 'skipped, not_reviewed or reviewed.'
+  findings:
+    description: 'Number of findings posted, when status is reviewed.'
 runs:
-  using: 'node20'
+  using: 'node24'
   main: 'dist/index.js'
