@@ -1,47 +1,66 @@
 #!/usr/bin/env node
-import { Command } from 'commander';
-import { scanForAny } from '../index.js';
-import * as fs from 'fs';
+import { writeFileSync } from 'node:fs';
+import { createClient, hasCredentials } from '@tawanda/prompt-library';
+import { Command, Option } from 'commander';
+import { classifyUsages, renderMarkdown, scanForAny, type AnyReport } from '../index.js';
 
-const program = new Command();
+/**
+ * 0  nothing that the --fail-on policy objects to
+ * 1  the policy was violated
+ * 2  usage or configuration error (bad path, no credentials)
+ * 3  classification was incomplete, so the result is not a verdict either way
+ */
+const EXIT_POLICY = 1;
+const EXIT_USAGE = 2;
+const EXIT_INCOMPLETE = 3;
 
-program
+type Options = {
+  classify: boolean;
+  format: 'markdown' | 'json';
+  report?: string;
+  failOn: 'lazy' | 'any' | 'never';
+};
+
+const program = new Command()
   .name('any-sentinel')
-  .description('Scan a TS codebase and use an LLM call to classify every any usage.')
-  .argument('<dir>', 'Directory to scan')
-  .option('-f, --format <format>', 'Output format (markdown or json)', 'markdown')
-  .option('-r, --report <file>', 'Output report file')
-  .action(async (dir, options) => {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      console.error('ANTHROPIC_API_KEY is missing');
-      process.exit(2);
+  .description('Find every `any` in TypeScript sources and classify each as a legitimate escape or a lazy one.')
+  .argument('[paths...]', 'files or directories to scan', ['.'])
+  .option('--no-classify', 'only list usages; no model call, no credentials needed')
+  .addOption(new Option('-f, --format <format>', 'report format').choices(['markdown', 'json']).default('markdown'))
+  .option('-r, --report <file>', 'write the report to a file instead of stdout')
+  .addOption(
+    new Option('--fail-on <policy>', 'what makes the exit code non-zero').choices(['lazy', 'any', 'never']).default('lazy'),
+  )
+  .action(async (paths: string[], options: Options) => {
+    let usages;
+    try {
+      usages = scanForAny(paths);
+    } catch (error) {
+      console.error(`any-sentinel: ${error instanceof Error ? error.message : String(error)}`);
+      process.exit(EXIT_USAGE);
     }
-    
-    console.log(`Scanning \${dir} for any usages...`);
-    const reports = await scanForAny(dir, apiKey);
-    
-    const hasLazy = reports.some(r => r.classification.classification === 'lazy');
-    
-    if (options.format === 'json') {
-      const out = JSON.stringify(reports, null, 2);
-      if (options.report) fs.writeFileSync(options.report, out);
-      else console.log(out);
-    } else {
-      // Markdown
-      let md = '# Any-Sentinel Report\\n\\n';
-      reports.forEach(r => {
-        md += \`## \${r.file}:\${r.line}\\n\`;
-        md += \`- **Classification:** \${r.classification.classification}\\n\`;
-        if (r.classification.reason) md += \`- **Reason:** \${r.classification.reason}\\n\`;
-        if (r.classification.suggestedReplacement) md += \`- **Suggestion:** \${r.classification.suggestedReplacement}\\n\`;
-        md += \`\\n\` + \`\`\`ts\\n\${r.snippet}\\n\`\`\` + \`\\n\\n\`;
-      });
-      if (options.report) fs.writeFileSync(options.report, md);
-      else console.log(md);
+
+    let reports: AnyReport[] | null = null;
+    if (options.classify && usages.length > 0) {
+      if (!hasCredentials()) {
+        console.error('any-sentinel: no Anthropic credentials found. Set ANTHROPIC_API_KEY, or pass --no-classify.');
+        process.exit(EXIT_USAGE);
+      }
+      reports = await classifyUsages(usages, { client: createClient() });
     }
-    
-    process.exit(hasLazy ? 1 : 0);
+
+    const output =
+      options.format === 'json'
+        ? `${JSON.stringify(reports ?? usages, null, 2)}\n`
+        : renderMarkdown(usages, options.classify ? (reports ?? []) : null);
+    if (options.report === undefined) process.stdout.write(output);
+    else writeFileSync(options.report, output);
+
+    if (options.failOn === 'any' && usages.length > 0) process.exit(EXIT_POLICY);
+    if (reports?.some((report) => report.classification === 'lazy') === true && options.failOn === 'lazy') {
+      process.exit(EXIT_POLICY);
+    }
+    if (reports?.some((report) => report.classification === 'unclassified') === true) process.exit(EXIT_INCOMPLETE);
   });
 
-program.parse(process.argv);
+await program.parseAsync(process.argv);

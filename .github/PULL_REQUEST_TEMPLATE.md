@@ -1,10 +1,15 @@
 ## Description
-Briefly describe the changes.
+
+What changed and why.
 
 ## Verification
-- [ ] Tests pass
-- [ ] Evals tested (`pnpm run eval <id>`)
-- [ ] No new skipped tests introduced
 
-## AI Review Exemption
-Does this PR need to be excused from the PR-Review bot? If so, apply the \`skip-review\` label and explicitly state the justification here:
+- [ ] `pnpm check` passes (build, lint, typecheck, tests, offline eval, `any` scan)
+- [ ] If a prompt changed: its version is bumped and its eval cases are updated
+- [ ] If a prompt changed: live eval run (`pnpm eval <prompt-id> --live`), pass rate noted below
+- [ ] No tests skipped or disabled
+
+## Review bot
+
+The house style review skips drafts, forks and pull requests labelled `skip-review`.
+If you applied `skip-review`, say why here.

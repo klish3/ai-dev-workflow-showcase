@@ -1,17 +1,22 @@
 {
   "name": "@tawanda/a11y-prompt-hook",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "description": "Pre-commit hook that audits staged .tsx files for accessibility problems.",
+  "type": "module",
   "bin": {
     "a11y-hook": "./dist/bin/a11y-hook.js"
   },
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
-    "build": "tsc",
-    "test": "vitest run"
+    "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "@tawanda/prompt-library": "workspace:*",
-    "commander": "^12.0.0"
+    "commander": "^15.1.0"
   }
 }

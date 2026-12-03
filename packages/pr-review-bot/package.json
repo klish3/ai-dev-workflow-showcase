@@ -1,15 +1,16 @@
 {
   "name": "@tawanda/pr-review-bot",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "description": "GitHub Action that reviews a pull request diff against docs/house-style.md.",
+  "type": "module",
   "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
-    "test": "vitest run"
+    "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@actions/github": "^6.0.0",
-    "@actions/core": "^1.10.1",
-    "@tawanda/prompt-library": "workspace:*"
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
+    "@tawanda/prompt-library": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

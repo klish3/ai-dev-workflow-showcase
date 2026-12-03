@@ -1,103 +1,57 @@
 import * as core from '@actions/core';
 import * as github from '@actions/github';
-import Anthropic from '@anthropic-ai/sdk';
+import { createClient } from '@tawanda/prompt-library';
 import { z } from 'zod';
-import * as fs from 'fs';
+import { githubFor } from './github.js';
+import { reviewPullRequest } from './review.js';
 
-const findingSchema = z.object({
-  findings: z.array(z.object({
-    file: z.string(),
-    line: z.number(),
-    severity: z.enum(['low', 'medium', 'high', 'critical']),
-    category: z.string(),
-    comment: z.string(),
-    suggestion: z.string().optional()
-  }))
+/** The fields of the `pull_request` webhook payload this action reads. */
+const pullRequestSchema = z.object({
+  number: z.number(),
+  draft: z.boolean().default(false),
+  labels: z.array(z.object({ name: z.string() })).default([]),
+  base: z.object({ sha: z.string(), repo: z.object({ full_name: z.string() }) }),
+  // The head repository is null when a fork has been deleted.
+  head: z.object({ repo: z.object({ full_name: z.string() }).nullable() }),
 });
 
-async function run() {
-  try {
-    const token = core.getInput('github-token', { required: true });
-    const apiKey = core.getInput('anthropic-api-key', { required: true });
-    
-    if (github.context.eventName !== 'pull_request') {
-      core.info('Not a pull request. Skipping.');
-      return;
-    }
-    
-    const prNumber = github.context.payload.pull_request?.number;
-    if (!prNumber) {
-      core.setFailed('No pull request number found.');
-      return;
-    }
-    
-    const labels = github.context.payload.pull_request?.labels as any[];
-    if (labels?.find(l => l.name === 'skip-review')) {
-      core.info('PR has skip-review label. Skipping.');
-      return;
-    }
-    
-    const octokit = github.getOctokit(token);
-    const { owner, repo } = github.context.repo;
-    
-    const diffResponse = await octokit.rest.pulls.get({
-      owner, repo, pull_number: prNumber,
-      mediaType: { format: 'diff' }
-    });
-    
-    const diff = diffResponse.data as unknown as string;
-    
-    if (diff.split('\\n').length > 1000) {
-      await octokit.rest.issues.createComment({
-        owner, repo, issue_number: prNumber,
-        body: 'PR is too large to review (> 1000 lines changed). Skipping PR Review Bot.'
-      });
-      return;
-    }
-    
-    let styleGuide = '';
-    try {
-      styleGuide = fs.readFileSync('docs/house-style.md', 'utf8');
-    } catch {
-      core.warning('Could not read docs/house-style.md. Proceeding without it.');
-    }
-    
-    const prompt = \`Review this diff against our house style guide.\\n\\nHouse Style Guide:\\n\${styleGuide}\\n\\nDiff:\\n\${diff}\\n\\nOutput JSON containing an array of findings under the key "findings".\`;
-    const anthropic = new Anthropic({ apiKey });
-    
-    const completion = await anthropic.messages.create({
-      model: 'claude-3-5-sonnet-20241022',
-      max_tokens: 2000,
-      temperature: 0.2,
-      system: "You are a senior staff engineer strict on style guidelines. Output valid JSON.",
-      messages: [{ role: 'user', content: prompt }]
-    });
-    
-    const content = completion.content[0].type === 'text' ? completion.content[0].text : '{}';
-    const parsed = findingSchema.parse(JSON.parse(content));
-    
-    let summaryBody = '# AI Review Summary\\n\\n';
-    
-    if (parsed.findings.length === 0) {
-      summaryBody += '🎉 Quality looks excellent! No violations found.\\n';
-    } else {
-      summaryBody += \`Found \${parsed.findings.length} findings.\\n\\n\`;
-      // Note: A real implementation would post inline comments via octokit.rest.pulls.createReviewComment.
-      // To prevent spamming and errors in mock environments, we bundle comments in the summary.
-      parsed.findings.forEach(f => {
-        summaryBody += \`- **\${f.file}:\${f.line}** [\${f.severity}] \${f.category}: \${f.comment}\\n\`;
-        if (f.suggestion) summaryBody += \`  - Suggestion: \\\`\${f.suggestion}\\\`\\n\`;
-      });
-    }
-    
-    await octokit.rest.issues.createComment({
-      owner, repo, issue_number: prNumber,
-      body: summaryBody
-    });
-    
-  } catch (error: any) {
-    core.setFailed(error.message);
+async function main(): Promise<void> {
+  if (github.context.eventName !== 'pull_request') {
+    core.info(`Event is ${github.context.eventName}, not pull_request. Nothing to review.`);
+    return;
   }
+  const pullRequest = pullRequestSchema.parse(github.context.payload.pull_request);
+
+  // Fork pull requests do not receive secrets, so an empty key is expected there.
+  const apiKey = core.getInput('anthropic-api-key');
+  if (apiKey === '') {
+    core.warning('No Anthropic API key available to this run. Skipping review.');
+    return;
+  }
+  const token = core.getInput('github-token', { required: true });
+
+  const outcome = await reviewPullRequest(
+    {
+      labels: pullRequest.labels.map((label) => label.name),
+      isDraft: pullRequest.draft,
+      isFork: pullRequest.head.repo?.full_name !== pullRequest.base.repo.full_name,
+    },
+    {
+      github: githubFor(github.getOctokit(token), {
+        ...github.context.repo,
+        number: pullRequest.number,
+        baseSha: pullRequest.base.sha,
+      }),
+      client: createClient({ apiKey }),
+      log: (message) => {
+        core.info(message);
+      },
+    },
+  );
+  core.setOutput('status', outcome.status);
+  if (outcome.status === 'reviewed') core.setOutput('findings', String(outcome.findings.length));
 }
 
-run();
+main().catch((error: unknown) => {
+  core.setFailed(error instanceof Error ? error.message : String(error));
+});

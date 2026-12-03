@@ -1,23 +1,27 @@
 {
   "name": "ai-dev-workflow-showcase",
   "private": true,
+  "type": "module",
   "engines": {
-    "node": ">=20.0.0",
-    "pnpm": ">=9.0.0"
+    "node": ">=22.13.0"
   },
-  "packageManager": "pnpm@9.5.0",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
+    "build": "pnpm -r run build",
     "lint": "eslint .",
-    "test": "vitest",
-    "build": "pnpm -r run build"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "eval": "tsx packages/prompt-library/src/bin/eval.ts",
+    "any-scan": "tsx packages/any-sentinel/src/bin/any-sentinel.ts --no-classify --fail-on any packages/prompt-library/src packages/any-sentinel/src packages/a11y-prompt-hook/src packages/pr-review-bot/src",
+    "check": "pnpm build && pnpm lint && pnpm typecheck && pnpm test && pnpm eval --all --offline && pnpm any-scan"
   },
   "devDependencies": {
-    "typescript": "^5.6.3",
-    "eslint": "^9.12.0",
-    "@typescript-eslint/eslint-plugin": "^8.8.1",
-    "@typescript-eslint/parser": "^8.8.1",
-    "vitest": "^2.1.2",
-    "@vitest/coverage-v8": "^2.1.2",
-    "prettier": "^3.3.3"
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.19.0",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   }
 }
